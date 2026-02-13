@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>FRANZ MITM Debug Panel</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#000;color:#b8c4d8;font-family:Consolas,'Courier New',monospace;font-size:13px;overflow:hidden;color-scheme:dark}
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:#080808}
+::-webkit-scrollbar-thumb{background:#1e2e4a;border-radius:3px}
+::-webkit-scrollbar-thumb:hover{background:#2a4068}
+::selection{background:#1a4090;color:#fff}
+
+#L{display:flex;height:100vh;padding:6px;gap:0;background:#000}
+#P{width:50%;display:flex;flex-direction:column;gap:6px;padding:14px;overflow-y:auto;overflow-x:hidden;min-width:260px;
+  background:#060810;border:1px solid #141828;border-radius:8px}
+#R{flex:1;display:flex;flex-direction:column;padding:14px;gap:6px;min-width:200px;
+  background:#060810;border:1px solid #141828;border-radius:8px}
+#D{width:7px;cursor:col-resize;flex-shrink:0;display:flex;align-items:center;justify-content:center}
+#D::before{content:'';width:2px;height:40px;background:#141828;border-radius:2px;transition:.15s}
+#D:hover::before,#D.on::before{background:#2060c0;box-shadow:0 0 6px #1850a0}
+
+h1{font-size:15px;color:#4090ff;text-align:center;padding:8px 0;letter-spacing:1.5px}
+.l{color:#48587a;font-size:10px;text-transform:uppercase;letter-spacing:.8px;padding:3px 0;user-select:none}
+hr{border:none;border-top:1px solid #10141e;margin:4px 0}
+
+#S{padding:8px 12px;border-radius:6px;font-size:11px;display:flex;align-items:center;gap:8px;font-weight:600;flex-shrink:0}
+.si{background:#080a12;color:#48587a;border:1px solid #10141e}
+.sr{background:#081020;color:#50a0ff;border:1px solid #142850}
+.sw{background:#141004;color:#e0a030;border:1px solid #2a2010}
+.sf{background:#080e1c;color:#5088cc;border:1px solid #102848}
+.sp{background:#0e081c;color:#9070d0;border:1px solid #201050}
+.dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;animation:p 2s infinite}
+.si .dot{background:#1a2040}.sr .dot{background:#50a0ff}.sw .dot{background:#e0a030}.sf .dot{background:#5088cc}.sp .dot{background:#9070d0}
+@keyframes p{0%,100%{opacity:1}50%{opacity:.3}}
+
+textarea{width:100%;background:#04060c;color:#a0b0cc;border:1px solid #141828;
+  padding:10px;font:inherit;font-size:11px;line-height:1.55;resize:vertical;border-radius:6px;
+  white-space:pre;tab-size:2;min-height:50px;transition:border-color .15s}
+textarea:focus{outline:none;border-color:#2060c0}
+textarea::placeholder{color:#283048}
+
+button{padding:7px 16px;background:#1a50a8;color:#d0d8f0;border:none;font:inherit;font-size:11px;
+  font-weight:700;cursor:pointer;border-radius:5px;transition:background .12s;letter-spacing:.3px}
+button:disabled{background:#0a0e18;color:#1a2040;cursor:not-allowed}
+button:hover:not(:disabled){background:#2468cc}
+button:active:not(:disabled){background:#144088}
+.b{background:#0c1020;color:#6880a0;font-size:10px;padding:5px 10px;border:1px solid #141828}
+.b:hover:not(:disabled){background:#101830;color:#90a8cc;border-color:#1e3050}
+.b:disabled{background:#060810;color:#101828;border-color:#0c1018}
+.bw{background:#705010;color:#e8d8a0}
+.bw:hover:not(:disabled){background:#886018}
+
+/* Sections: always in DOM, visibility controlled */
+.sect{flex-shrink:0}
+.sect.hidden{display:none}
+
+#HP{display:none;gap:5px;padding:8px;background:#040610;border:1px solid #10141e;border-radius:6px;flex-wrap:wrap;align-items:center;flex-shrink:0}
+#HP.on{display:flex}
+.pg{display:flex;align-items:center;gap:4px;background:#080c18;border:1px solid #101828;border-radius:4px;padding:4px 8px}
+.pg label{font-size:9px;color:#384868;text-transform:uppercase;letter-spacing:.5px;white-space:nowrap}
+.pi{width:58px;padding:3px 5px;background:#04060c;color:#8098b8;border:1px solid #141828;border-radius:3px;font:inherit;font-size:10px;text-align:center}
+.pi:focus{outline:none;border-color:#2060c0}
+.pw{width:120px;text-align:left}
+
+.r{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+.inf{display:flex;gap:12px;align-items:center;font-size:11px;padding:2px 0;flex-shrink:0}
+#turn{color:#50a0ff;font-weight:700}
+#mdl{color:#283048;font-size:10px}
+#phase{color:#5088cc;font-size:9px;font-weight:700;padding:2px 8px;border-radius:3px;background:#080e1c;border:1px solid #102848}
+#phase:empty{display:none}
+
+#story{background:#04060c;border:1px solid #10141e;border-radius:6px;padding:10px;white-space:pre-wrap;word-break:break-word;max-height:100px;overflow-y:auto;font-size:11px;color:#7888a8;line-height:1.45}
+#story:empty::after{content:"Waiting for main.py...";color:#1a2840;font-style:italic}
+#ac{background:#08061a;border:1px solid #181040;border-radius:6px;padding:10px;white-space:pre-wrap;word-break:break-word;max-height:110px;overflow-y:auto;font-size:11px;color:#9888cc;line-height:1.45}
+
+.tg{display:flex;align-items:center;gap:7px;padding:5px 10px;border-radius:5px;background:#080a14;border:1px solid #10141e;flex-shrink:0}
+.tg label{font-size:10px;color:#48587a;cursor:pointer}
+.sw-wrap{position:relative;width:36px;height:19px;cursor:pointer}
+.sw-wrap input{opacity:0;width:0;height:0}
+.sw-sl{position:absolute;inset:0;background:#10141e;border-radius:19px;transition:.2s}
+.sw-sl::before{content:'';position:absolute;width:13px;height:13px;left:3px;bottom:3px;background:#283048;border-radius:50%;transition:.2s}
+.sw-wrap input:checked+.sw-sl{background:#102848}
+.sw-wrap input:checked+.sw-sl::before{transform:translateX(17px);background:#50a0ff}
+.di{width:48px;padding:3px 5px;background:#04060c;color:#6880a0;border:1px solid #141828;border-radius:3px;font:inherit;font-size:10px;text-align:center}
+.di:focus{outline:none;border-color:#2060c0}
+
+#cw{flex:1;display:flex;flex-direction:column;gap:5px;min-height:0}
+#ct{display:flex;gap:5px;align-items:center;flex-wrap:wrap;flex-shrink:0}
+#ct label{color:#384868;font-size:9px}
+#ct input[type=range]{width:75px;accent-color:#2060c0;cursor:pointer}
+#ct input[type=color]{width:26px;height:22px;padding:0;border:1px solid #141828;background:#04060c;cursor:pointer;border-radius:3px}
+#cc{flex:1;position:relative;overflow:hidden;background:#020408;border:1px solid #10141e;border-radius:8px;min-height:180px;display:flex;align-items:center;justify-content:center}
+#cv{display:block;cursor:crosshair;max-width:100%;max-height:100%}
+.ce{position:absolute;color:#1a2840;font-size:11px;pointer-events:none;font-style:italic}
+.sep{width:1px;height:16px;background:#10141e;display:inline-block}
+.zr{display:flex;gap:5px;align-items:center;flex-shrink:0}
+#zd{font-size:10px;color:#48587a;min-width:40px;text-align:center;padding:3px 6px;background:#04060c;border-radius:3px;border:1px solid #10141e}
+.ta{border-color:#2060c0!important;background:#081028!important;color:#50a0ff!important}
+
+@media(max-width:900px){
+  #L{flex-direction:column;overflow-y:auto}
+  #P{width:100%!important;max-height:50vh}#D{display:none}#R{min-height:40vh}
+}
+</style>
+</head>
+<body>
+<div id="L">
+<div id="P">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+  <h1>FRANZ -- MITM Debug</h1>
+  <div class="tg">
+    <label class="sw-wrap"><input type="checkbox" id="ap" checked><span class="sw-sl"></span></label>
+    <label for="ap">Auto-Pass</label>
+    <input type="number" id="ad" class="di" value="50" min="0" max="9999" title="Delay ms">
+    <label style="font-size:9px;color:#283048">ms</label>
+  </div>
+</div>
+<div id="S" class="si"><span class="dot"></span>Idle -- waiting for main.py</div>
+<div class="inf"><span>Turn: <span id="turn">0</span></span><span id="mdl"></span><span id="phase"></span></div>
+
+<div id="HP">
+  <div class="pg"><label>model</label><input class="pi pw" id="p-model" spellcheck="false"></div>
+  <div class="pg"><label>temp</label><input class="pi" id="p-temperature" type="number" value="0.7" step="0.05" min="0" max="2"></div>
+  <div class="pg"><label>top_p</label><input class="pi" id="p-top_p" type="number" value="1" step="0.05" min="0" max="1"></div>
+  <div class="pg"><label>max_tok</label><input class="pi" id="p-max_tokens" type="number" value="2048" step="64" min="1"></div>
+  <div class="pg"><label>freq</label><input class="pi" id="p-frequency_penalty" type="number" value="0" step="0.1" min="-2" max="2"></div>
+  <div class="pg"><label>pres</label><input class="pi" id="p-presence_penalty" type="number" value="0" step="0.1" min="-2" max="2"></div>
+  <div class="pg"><label>stream</label><label class="sw-wrap" style="width:32px;height:17px"><input type="checkbox" id="p-stream"><span class="sw-sl"></span></label></div>
+</div>
+
+<!-- REQUEST SECTION — always in DOM -->
+<div id="pq" class="sect hidden">
+<hr><span class="l">Intercepted Request</span>
+<span class="l">Story</span><div id="story"></div>
+<span class="l">Request Body (JSON -- image on canvas)</span>
+<textarea id="qb" rows="10" spellcheck="false"></textarea>
+<span class="l">Insert at cursor</span>
+<div class="r">
+  <button class="b" data-i="screenshot()">screenshot()</button>
+  <button class="b" data-i="left_click(500,500)">left_click</button>
+  <button class="b" data-i="right_click(500,500)">right_click</button>
+  <button class="b" data-i="double_left_click(500,500)">dbl_click</button>
+  <button class="b" data-i='type("hello")'>type</button>
+  <button class="b" data-i="drag(100,100,500,500)">drag</button>
+</div>
+<div class="r">
+  <button id="fq" disabled>Forward to LM Studio</button>
+  <button id="sk" class="bw" disabled>Skip -- Manual</button>
+</div>
+<div id="ms" style="display:none">
+  <span class="l">Manual Response</span>
+  <textarea id="mr" rows="3" spellcheck="false" placeholder="Type manual response..."></textarea>
+  <div class="r">
+    <button class="b" data-m="NARRATIVE:\nI observe the screen.\n\nACTIONS:\nscreenshot()">tpl</button>
+    <button class="b" data-m="left_click(500,500)">left_click</button>
+    <button class="b" data-m='type("hello")'>type</button>
+  </div>
+  <div class="r">
+    <button id="sm" class="bw">Send Manual</button>
+    <button id="cm" class="b">Cancel</button>
+  </div>
+</div>
+</div>
+
+<!-- RESPONSE SECTION — always in DOM -->
+<div id="pp" class="sect hidden">
+<hr><span class="l">Response from LM Studio</span>
+<div id="aw" style="display:none"><span class="l">Assistant Content</span><div id="ac"></div></div>
+<span class="l">Response Body (JSON)</span>
+<textarea id="rb" rows="10" spellcheck="false"></textarea>
+<span class="l">Insert at cursor</span>
+<div class="r">
+  <button class="b" data-r="screenshot()">screenshot()</button>
+  <button class="b" data-r="left_click(500,500)">left_click</button>
+  <button class="b" data-r='type("hello")'>type</button>
+</div>
+<div class="r">
+  <button id="fr" disabled>Return to main.py</button>
+  <button id="fo" class="b" disabled>Return Original</button>
+</div>
+</div>
+</div>
+
+<div id="D"></div>
+
+<div id="R">
+<span class="l">Screenshot Canvas</span>
+<div id="ct">
+  <button class="b ta" id="tb" data-t="brush">Brush</button>
+  <button class="b" id="te" data-t="eraser">Eraser</button>
+  <span class="sep"></span>
+  <button class="b" id="clr">Clear</button>
+  <button class="b" id="rst">Reset</button>
+  <span class="sep"></span>
+  <label>Size</label><input type="range" id="bsz" min="1" max="40" value="4">
+  <label>Color</label><input type="color" id="bcl" value="#ff3333">
+</div>
+<div class="zr">
+  <button class="b" id="zf">Fit</button>
+  <button class="b" id="za">1:1</button>
+  <button class="b" id="zo">-</button>
+  <span id="zd">Fit</span>
+  <button class="b" id="zi">+</button>
+</div>
+<div id="cw"><div id="cc">
+  <canvas id="cv"></canvas>
+  <div class="ce" id="cp">No screenshot loaded</div>
+</div></div>
+</div>
+</div>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id),$$=s=>document.querySelectorAll(s);
+
+let AP=true,AD=50;
+$("ap").onchange=function(){AP=this.checked};
+$("ad").onchange=function(){AD=Math.max(0,+this.value||0)};
+function autoClk(b){if(AP&&b&&!b.disabled)setTimeout(()=>{if(AP&&!b.disabled)b.click()},AD)}
+
+const S=$("S"),qb=$("qb"),rb=$("rb"),mr=$("mr"),
+  fq=$("fq"),sk=$("sk"),sm=$("sm"),fr=$("fr"),fo=$("fo"),
+  cv=$("cv"),cx=cv.getContext("2d"),cc=$("cc"),cpEl=$("cp"),
+  pq=$("pq"),pp_el=$("pp");
+let turn=0,origResp="",origSS="",tool="brush",draw=false,lx=0,ly=0,
+  natW=0,natH=0,zm="fit",zs=1;
+
+const PK=["model","temperature","top_p","max_tokens","frequency_penalty","presence_penalty","stream"];
+const PE={};PK.forEach(k=>PE[k]=$("p-"+k));
+
+function extractP(o){
+  PK.forEach(k=>{const e=PE[k];if(!e)return;
+    if(k==="stream"){e.checked=!!o[k];return}
+    if(k==="model"){e.value=o[k]||"";return}
+    if(o[k]!==undefined)e.value=o[k]});
+  $("HP").classList.add("on");
+}
+function injectP(s){
+  try{const o=JSON.parse(s);
+    PK.forEach(k=>{const e=PE[k];if(!e)return;
+      if(k==="stream"){o[k]=e.checked;return}
+      if(k==="model"){if(e.value)o[k]=e.value;return}
+      const v=parseFloat(e.value);if(!isNaN(v))o[k]=v});
+    return JSON.stringify(o)}catch{return s}
+}
+
+function st(c,m){S.className=c;S.innerHTML=`<span class="dot"></span>${m}`}
+function show(el){el.classList.remove("hidden")}
+function hide(el){el.classList.add("hidden")}
+function ph(q,p){q?show(pq):hide(pq);p?show(pp_el):hide(pp_el)}
+function fmt(s){try{return JSON.stringify(JSON.parse(s),null,2)}catch{return s}}
+function ins(ta,t){const s=ta.selectionStart,v=ta.value;ta.value=v.slice(0,s)+t+v.slice(ta.selectionEnd);ta.selectionStart=ta.selectionEnd=s+t.length;ta.focus()}
+function post(u,o){return fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(o)}).then(r=>{if(!r.ok)throw Error("HTTP "+r.status);return r.json()})}
+
+function b64(){if(!cv.width)return origSS;const d=cv.toDataURL("image/png"),p="data:image/png;base64,";return d.startsWith(p)?d.slice(p.length):origSS}
+function zoom(){const d=$("zd");
+  if(zm==="fit"){cv.style.cssText="max-width:100%;max-height:100%";d.textContent="Fit";cc.style.overflow="hidden"}
+  else if(zm==="1:1"){cv.style.cssText=`max-width:none;max-height:none;width:${natW}px;height:${natH}px`;d.textContent="1:1";cc.style.overflow="auto"}
+  else{cv.style.cssText=`max-width:none;max-height:none;width:${Math.round(natW*zs)}px;height:${Math.round(natH*zs)}px`;d.textContent=Math.round(zs*100)+"%";cc.style.overflow="auto"}}
+function loadImg(b){
+  origSS=b;
+  if(!b){cv.width=800;cv.height=600;natW=800;natH=600;cx.fillStyle="#020408";cx.fillRect(0,0,800,600);cpEl.style.display="block";zm="fit";zoom();return}
+  cpEl.style.display="none";const img=new Image();
+  img.onload=()=>{cv.width=img.naturalWidth;cv.height=img.naturalHeight;natW=img.naturalWidth;natH=img.naturalHeight;cx.drawImage(img,0,0);zm="fit";zoom()};
+  img.src="data:image/png;base64,"+b}
+new ResizeObserver(()=>{if(zm==="fit")zoom()}).observe(cc);
+
+$("zf").onclick=()=>{zm="fit";zoom()};
+$("za").onclick=()=>{zm="1:1";zoom()};
+function curScale(){if(zm==="fit"){const r=cc.getBoundingClientRect();return Math.min(r.width/natW,r.height/natH)}if(zm==="1:1")return 1;return zs}
+$("zi").onclick=()=>{zs=Math.min(curScale()*1.25,5);zm="z";zoom()};
+$("zo").onclick=()=>{zs=Math.max(curScale()/1.25,.1);zm="z";zoom()};
+$("rst").onclick=()=>loadImg(origSS);
+
+(()=>{const D=$("D"),P=$("P");let drag=false,sx,sw;
+  D.onmousedown=e=>{e.preventDefault();drag=true;sx=e.clientX;sw=P.getBoundingClientRect().width;D.classList.add("on");document.body.style.cssText="cursor:col-resize;user-select:none"};
+  document.onmousemove=e=>{if(drag)P.style.width=Math.max(260,Math.min(sw+e.clientX-sx,innerWidth*.7))+"px"};
+  document.onmouseup=()=>{if(drag){drag=false;D.classList.remove("on");document.body.style.cssText=""}}})();
+
+fq.onclick=()=>{fq.disabled=sk.disabled=true;st("sf","Forwarding...");
+  post("/forward_request",{raw_body_stripped:injectP(qb.value),canvas_b64:b64()}).catch(e=>{st("sw","Failed: "+e.message);fq.disabled=sk.disabled=false})};
+sk.onclick=()=>{$("ms").style.display="flex";mr.focus()};
+$("cm").onclick=()=>{$("ms").style.display="none"};
+sm.onclick=()=>{const c=mr.value.trim();if(!c)return;fq.disabled=sk.disabled=sm.disabled=true;st("sf","Sending manual...");
+  post("/skip_upstream",{content:c}).then(()=>{$("ms").style.display="none";ph(false,false);st("si","Manual sent.")}).catch(()=>{sm.disabled=false})};
+fr.onclick=()=>{fr.disabled=fo.disabled=true;st("si","Returning...");
+  post("/forward_response",{raw_body:rb.value}).then(()=>{ph(false,false);st("si","Done.");$("aw").style.display="none"}).catch(()=>{fr.disabled=fo.disabled=false})};
+fo.onclick=()=>{rb.value=fmt(origResp);fr.click()};
+
+$$("[data-i]").forEach(b=>b.onclick=()=>ins(qb,b.dataset.i));
+$$("[data-m]").forEach(b=>b.onclick=()=>ins(mr,b.dataset.m));
+$$("[data-r]").forEach(b=>b.onclick=()=>ins(rb,b.dataset.r));
+[qb,rb,mr].forEach((ta,i)=>ta.onkeydown=e=>{if(e.ctrlKey&&e.key==="Enter"){e.preventDefault();[fq,fr,sm][i].click()}});
+
+const evs=new EventSource("/events");
+evs.addEventListener("incoming_request",e=>{
+  const d=JSON.parse(e.data);turn=d.turn||turn+1;
+  $("turn").textContent=turn;$("mdl").textContent=d.model||"";$("phase").textContent="REQUEST";
+  $("story").textContent=d.story||"(empty)";
+  loadImg(d.screenshot_b64||"");
+  qb.value=fmt(d.raw_body_stripped||"{}");
+  try{extractP(JSON.parse(d.raw_body_stripped||"{}"))}catch{}
+  fq.disabled=sk.disabled=sm.disabled=false;$("ms").style.display="none";mr.value="";$("aw").style.display="none";
+  ph(true,false);st("sr","Request intercepted");autoClk(fq)});
+evs.addEventListener("forwarding",()=>{$("phase").textContent="FORWARDING";st("sf","Waiting for LM Studio...")});
+evs.addEventListener("incoming_response",e=>{
+  const d=JSON.parse(e.data);$("phase").textContent="RESPONSE";
+  origResp=d.raw_body||"{}";
+  rb.value=fmt(origResp);
+  if(d.assistant_content){$("ac").textContent=d.assistant_content;$("aw").style.display=""}else $("aw").style.display="none";
+  fr.disabled=fo.disabled=false;ph(false,true);st("sp","Response (HTTP "+d.status+")");autoClk(fr)});
+evs.addEventListener("turn_complete",e=>{
+  const d=JSON.parse(e.data);$("phase").textContent="";ph(false,false);st("si","T"+d.turn+" done ("+d.mode+")")});
+evs.addEventListener("ping",()=>{});
+evs.onerror=()=>st("sw","SSE disconnected...");
+
+function setT(t){tool=t;$("tb").classList.toggle("ta",t==="brush");$("te").classList.toggle("ta",t==="eraser")}
+$$("[data-t]").forEach(b=>b.onclick=()=>setT(b.dataset.t));
+$("clr").onclick=()=>{cx.fillStyle="#020408";cx.fillRect(0,0,cv.width,cv.height);cpEl.style.display="block"};
+function cp2(e){const r=cv.getBoundingClientRect(),sx=cv.width/r.width,sy=cv.height/r.height;
+  const t=e.touches?.[0];return{x:((t||e).clientX-r.left)*sx,y:((t||e).clientY-r.top)*sy}}
+function beg(e){draw=true;const p=cp2(e);lx=p.x;ly=p.y;cpEl.style.display="none"}
+function mov(e){if(!draw)return;const p=cp2(e);cx.beginPath();cx.moveTo(lx,ly);cx.lineTo(p.x,p.y);
+  cx.lineWidth=+$("bsz").value;cx.lineCap=cx.lineJoin="round";cx.strokeStyle=tool==="eraser"?"#020408":$("bcl").value;cx.stroke();lx=p.x;ly=p.y}
+function end(){draw=false}
+cv.onmousedown=beg;cv.onmousemove=mov;cv.onmouseup=cv.onmouseleave=end;
+cv.ontouchstart=e=>{e.preventDefault();beg(e)};cv.ontouchmove=e=>{e.preventDefault();mov(e)};cv.ontouchend=cv.ontouchcancel=end;
+
+loadImg("");
+</script>
+</body>
+</html>
